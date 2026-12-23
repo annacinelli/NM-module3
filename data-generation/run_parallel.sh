@@ -39,6 +39,15 @@ else
     Nt_values=("${defaults[@]}")
 fi
 
+# Cinque realizzazioni per lo studio preliminare; produzione invariata.
+default_replicas=1
+if [[ $kind == tau ]]; then default_replicas=5; fi
+replicas=${REPLICAS:-$default_replicas}
+first_replica=${REPLICA_START:-1}
+for value in "$replicas" "$first_replica"; do
+    [[ $value =~ ^[1-9][0-9]{0,5}$ ]] || { echo "REPLICAS/REPLICA_START non validi" >&2; exit 1; }
+done
+
 T=${TOTAL_UPDATES:-$default_T}
 Nth=${NTH:-auto}
 stride=${SAVE_EVERY:-$default_stride}
@@ -75,12 +84,17 @@ make "$program"
 mkdir -p "../results/logs/$program"
 LOG_DIR=$(mktemp -d "../results/logs/$program/run_$(date +%Y%m%d_%H%M%S)_XXXXXX")
 export LOG_DIR program T Nth stride lag
-printf '# Nt T Nth save_every seed max_lag\n' > "$LOG_DIR/jobs.txt"
-for Nt in "${Nt_values[@]}"; do
-    seed=$((seed_base + Nt))
-    printf '%s %s %s %s %s %s\n' "$Nt" "$T" "$Nth" "$stride" "$seed" "${lag:--}" >> "$LOG_DIR/jobs.txt"
+printf '# Nt T Nth save_every seed max_lag replica\n' > "$LOG_DIR/jobs.txt"
+# Mantengo il seed della prima realizzazione; un intervallo di 2^31
+# separa le altre, anche per Nt diversi nell'intervallo ammesso.
+for ((r=first_replica; r<first_replica+replicas; r++)); do
+    for Nt in "${Nt_values[@]}"; do
+        seed=$((seed_base + Nt + (r-1)*2147483648))
+        printf '%s %s %s %s %s %s %s\n' "$Nt" "$T" "$Nth" "$stride" "$seed" "${lag:--}" "$r" >> "$LOG_DIR/jobs.txt"
+    done
 done
-printf 'Programma: %s | processi: %s | casi: %s\nLog: %s\n' "$program" "$workers" "${#Nt_values[@]}" "$LOG_DIR"
+printf 'Programma: %s | processi: %s | Nt: %s | repliche per Nt: %s | casi: %s\nLog: %s\n' \
+    "$program" "$workers" "${#Nt_values[@]}" "$replicas" "$(( ${#Nt_values[@]} * replicas ))" "$LOG_DIR"
 if [[ $study == spectrum ]]; then
     if [[ $kind == tau && ( -z $lag || $lag == none ) ]]; then
         echo "Termalizzazione spettro: solo step, y, y2, K_naive (beta_hw=10)."

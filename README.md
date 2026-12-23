@@ -63,7 +63,9 @@ Senza lista, la termodinamica conserva le griglie degli script originali:
 produzione Nt=4,5,...,50; studio preliminare Nt=4,10,20,30,40,50.
 Per lo spettro preliminare, default Nt=60,80,100,200 (Bonati);
 la griglia di produzione resta per ora Nt=100,140,160,200 (dalla relazione).
-Variabili opzionali: TOTAL_UPDATES, NTH, SAVE_EVERY, SEED_BASE, MAX_LAG (spettro).
+Variabili opzionali: TOTAL_UPDATES, NTH, SAVE_EVERY, SEED_BASE, MAX_LAG (spettro),
+REPLICAS (default 5 per i preliminari, 1 per la produzione), REPLICA_START
+(default 1; indice della prima replica da generare).
 Attenzione: senza TOTAL_UPDATES, solo i programmi di produzione avviano
 le simulazioni lunghe originali; i preliminari usano 10000000 cicli.
 Lo spettro di produzione salva una riga per misura con 2+4*(max_lag+1) colonne, e con i
@@ -79,11 +81,16 @@ bash run_tau_exp_main_parallel.sh 4 thermodynamics
 bash run_tau_exp_main_parallel.sh 4 spectrum
 ```
 
-Entrambi partono a freddo (y_i=0), con 10000000 cicli e una misura per ciclo,
+Ogni Nt viene simulato con cinque realizzazioni indipendenti.
+Ciascuna parte a freddo (y_i=0), con 10000000 cicli e una misura per ciclo,
 senza alcuno scarto. Le due temperature sono beta_hw=5 e beta_hw=10;
 per entrambe si salvano step, y, y2, K_naive (circa 0.53 GB per caso
-in formato testo). Per più realizzazioni
+in formato testo per realizzazione, circa 26,5 GB complessivi). Per più realizzazioni
 rilanciare con SEED_BASE diverso; i file precedenti non vengono sovrascritti.
+Per una prova più corta: `TOTAL_UPDATES=1000000 bash run_tau_exp_main_parallel.sh 4 thermodynamics`.
+Se la prima realizzazione è già stata completata con gli stessi parametri,
+si possono lanciare soltanto le altre quattro con `REPLICA_START=2 REPLICAS=4`
+prima del comando Bash corrispondente. Non concatenare le serie di seed diversi.
 Se esistono output del vecchio studio in aggiornamenti locali, usare un nuovo
 seed per non confonderli con le nuove serie.
 
