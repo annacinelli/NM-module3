@@ -94,7 +94,13 @@ int run_simulation(int argc, char **argv, RunMode mode)
        da verificare. Nei programmi tau_exp non scarto alcun aggiornamento
        per default. T include la termalizzazione. */
     uint64_t Nth = pilot ? 0 : UINT64_C(40000)/n;
-    uint64_t stride = pilot ? 1 : 10;
+    /* Intervalli preliminari in funzione di eta: da verificare sulle ACF. */
+    uint64_t stride = 10;
+    if (pilot) {
+        if (n <= 2*beta_hw) stride = 1;
+        else if (n <= 4*beta_hw) stride = 3;
+        else if (n <= 6*beta_hw) stride = 5;
+    }
     uint64_t seed = UINT64_C(700000) + UINT64_C(10000000)*(unsigned)mode + n;
     /* Bonati include i lag 0,...,floor(Nt/4)-1; per Nt<4 salvo il lag 0. */
     uint64_t max_lag = n >= 4 ? n/4 - 1 : 0;

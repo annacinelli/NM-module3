@@ -25,10 +25,10 @@ case "$kind:$study" in
         program=main_spectrum; default_base=10700000; default_T=500000000; default_stride=10
         defaults=(100 140 160 200) ;;
     tau:thermodynamics)
-        program=tau_exp_main; default_base=20700000; default_T=10000000; default_stride=1
+        program=tau_exp_main; default_base=20700000; default_T=10000000; default_stride=auto
         defaults=(4 10 20 30 40 50) ;;
     tau:spectrum)
-        program=tau_exp_main_spectrum; default_base=30700000; default_T=10000000; default_stride=1
+        program=tau_exp_main_spectrum; default_base=30700000; default_T=10000000; default_stride=auto
         defaults=(60 80 100 200) ;;
     *) echo "Studio non valido" >&2; exit 1 ;;
 esac
@@ -50,12 +50,12 @@ done
 
 T=${TOTAL_UPDATES:-$default_T}
 Nth=${NTH:-auto}
-stride=${SAVE_EVERY:-$default_stride}
+stride_setting=${SAVE_EVERY:-$default_stride}
 seed_base=${SEED_BASE:-$default_base}
 lag=${MAX_LAG:-}
 [[ $T =~ ^[1-9][0-9]*$ ]] || { echo "TOTAL_UPDATES non valido" >&2; exit 1; }
 [[ $Nth == auto || $Nth =~ ^(0|[1-9][0-9]*)$ ]] || { echo "NTH non valido" >&2; exit 1; }
-if [[ ! $stride =~ ^[1-9][0-9]*$ ]]; then
+if [[ $stride_setting != auto && ! $stride_setting =~ ^[1-9][0-9]*$ ]]; then
     echo "SAVE_EVERY non valido" >&2; exit 1
 fi
 [[ $seed_base =~ ^(0|[1-9][0-9]{0,14})$ ]] || { echo "SEED_BASE non valido" >&2; exit 1; }
@@ -83,13 +83,28 @@ fi
 make "$program"
 mkdir -p "../results/logs/$program"
 LOG_DIR=$(mktemp -d "../results/logs/$program/run_$(date +%Y%m%d_%H%M%S)_XXXXXX")
-export LOG_DIR program T Nth stride lag
+export LOG_DIR program T Nth lag
 printf '# Nt T Nth save_every seed max_lag replica\n' > "$LOG_DIR/jobs.txt"
 # Mantengo il seed della prima realizzazione; un intervallo di 2^31
 # separa le altre, anche per Nt diversi nell'intervallo ammesso.
 for ((r=first_replica; r<first_replica+replicas; r++)); do
     for Nt in "${Nt_values[@]}"; do
         seed=$((seed_base + Nt + (r-1)*2147483648))
+        # Intervalli iniziali in funzione di eta=beta_hw/Nt.
+        # SAVE_EVERY esplicito permette di cambiare questa scelta.
+        stride=$stride_setting
+        if [[ $stride == auto ]]; then
+            if [[ $kind == production ]]; then
+                stride=10
+            else
+                if [[ $study == thermodynamics ]]; then beta=5; else beta=10; fi
+                if (( Nt <= 2*beta )); then stride=1
+                elif (( Nt <= 4*beta )); then stride=3
+                elif (( Nt <= 6*beta )); then stride=5
+                else stride=10
+                fi
+            fi
+        fi
         printf '%s %s %s %s %s %s %s\n' "$Nt" "$T" "$Nth" "$stride" "$seed" "${lag:--}" "$r" >> "$LOG_DIR/jobs.txt"
     done
 done
@@ -105,9 +120,9 @@ fi
 
 # Una nuova simulazione parte non appena si libera un worker.
 # stdout e stderr di ogni processo sono salvati in un log separato.
-if cut -d ' ' -f1,5 "$LOG_DIR/jobs.txt" | tail -n +2 |
-    xargs -r -n 2 -P "$workers" bash -c '
-        Nt=$1; seed=$2
+if cut -d ' ' -f1,4,5 "$LOG_DIR/jobs.txt" | tail -n +2 |
+    xargs -r -n 3 -P "$workers" bash -c '
+        Nt=$1; stride=$2; seed=$3
         log="$LOG_DIR/Nt${Nt}_seed${seed}.log"
         args=("$Nt" "$T" "$Nth" "$stride" "$seed")
         if [[ -n $lag ]]; then args+=("$lag"); fi
@@ -116,7 +131,7 @@ if cut -d ' ' -f1,5 "$LOG_DIR/jobs.txt" | tail -n +2 |
         else
             rc=$?
         fi
-        printf "Nt=%s seed=%s exit=%s log=%s\n" "$Nt" "$seed" "$rc" "$log"
+        printf "Nt=%s save_every=%s seed=%s exit=%s log=%s\n" "$Nt" "$stride" "$seed" "$rc" "$log"
         exit "$rc"
     ' _; then
     echo "Tutte le simulazioni completate."
