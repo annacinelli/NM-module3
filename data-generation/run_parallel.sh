@@ -29,7 +29,7 @@ case "$kind:$study" in
         program=tau_exp_main; default_base=20800000; default_T=1000000; default_stride=1
         defaults=(4 10 20 30 40 50) ;;
     tau:spectrum)
-        program=tau_exp_main_spectrum; default_base=30800000; default_T=1000000; default_stride=1
+        program=tau_exp_main_spectrum; default_base=31000000; default_T=1000000; default_stride=1
         defaults=(60 80 100 200) ;;
     *) echo "Studio non valido" >&2; exit 1 ;;
 esac
@@ -59,9 +59,9 @@ if [[ $stride_setting != auto && ! $stride_setting =~ ^[1-9][0-9]*$ ]]; then
     echo "SAVE_EVERY non valido" >&2; exit 1
 fi
 [[ $seed_base =~ ^(0|[1-9][0-9]{0,14})$ ]] || { echo "SEED_BASE non valido" >&2; exit 1; }
-[[ -z $lag || $lag == auto || ( $kind == tau && $lag == none ) || $lag =~ ^(0|[1-9][0-9]*)$ ]] || { echo "MAX_LAG non valido" >&2; exit 1; }
-if [[ $study == thermodynamics && -n $lag ]]; then
-    echo "MAX_LAG valido solo per lo spettro" >&2; exit 1
+[[ -z $lag || $lag == auto || $lag =~ ^(0|[1-9][0-9]*)$ ]] || { echo "MAX_LAG non valido" >&2; exit 1; }
+if [[ ( $study != spectrum || $kind != production ) && -n $lag ]]; then
+    echo "MAX_LAG valido solo per la produzione dello spettro" >&2; exit 1
 fi
 
 # Nt unici: non permetto che due processi scrivano lo stesso file.
@@ -76,8 +76,8 @@ for Nt in "${Nt_values[@]}"; do
     seen[$Nt]=1
 done
 
-if [[ $study == spectrum && -z $lag ]]; then
-    if [[ $kind == tau ]]; then lag=none; else lag=auto; fi
+if [[ $study == spectrum && $kind == production && -z $lag ]]; then
+    lag=auto
 fi
 
 make "$program"
@@ -111,8 +111,8 @@ done
 printf 'Programma: %s | processi: %s | Nt: %s | repliche per Nt: %s | casi: %s\nLog: %s\n' \
     "$program" "$workers" "${#Nt_values[@]}" "$replicas" "$(( ${#Nt_values[@]} * replicas ))" "$LOG_DIR"
 if [[ $study == spectrum ]]; then
-    if [[ $kind == tau && ( -z $lag || $lag == none ) ]]; then
-        echo "Termalizzazione spettro: solo step, y, y2, K_naive (beta_hw=10)."
+    if [[ $kind == tau ]]; then
+        echo "Pilot spettro: step, y, y2, y3; A calcolato in Python (beta_hw=10)."
     else
         echo "Attenzione: ogni misura produce 2+4*(max_lag+1) colonne; controllare lo spazio su disco."
     fi
