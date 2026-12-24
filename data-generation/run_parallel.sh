@@ -29,8 +29,8 @@ case "$kind:$study" in
         program=tau_exp_main; default_base=20800000; default_T=1000000; default_stride=1
         defaults=(4 10 20 30 40 50) ;;
     tau:spectrum)
-        program=tau_exp_main_spectrum; default_base=31000000; default_T=1000000; default_stride=1
-        defaults=(60 80 100 200) ;;
+        program=tau_exp_main_spectrum; default_base=32000000; default_T=1000000; default_stride=1
+        defaults=(60 100 200) ;;
     *) echo "Studio non valido" >&2; exit 1 ;;
 esac
 
@@ -112,7 +112,7 @@ printf 'Programma: %s | processi: %s | Nt: %s | repliche per Nt: %s | casi: %s\n
     "$program" "$workers" "${#Nt_values[@]}" "$replicas" "$(( ${#Nt_values[@]} * replicas ))" "$LOG_DIR"
 if [[ $study == spectrum ]]; then
     if [[ $kind == tau ]]; then
-        echo "Pilot spettro: step, y, y2, y3; A calcolato in Python (beta_hw=10)."
+        echo "Pilot spettro: step, y, y2, y3 e quattro Q per n=0, Nt/8, Nt/4-1 (beta_hw=10)."
     else
         echo "Attenzione: ogni misura produce 2+4*(max_lag+1) colonne; controllare lo spazio su disco."
     fi
