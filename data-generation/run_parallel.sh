@@ -17,6 +17,7 @@ if [[ ${1:-} == thermodynamics || ${1:-} == spectrum ]]; then
     shift
 fi
 
+# Nuovi seed base per le serie preliminari: non sovrascrivono i dati precedenti.
 case "$kind:$study" in
     production:thermodynamics)
         program=main; default_base=700000; default_T=500000000; default_stride=10
@@ -25,10 +26,10 @@ case "$kind:$study" in
         program=main_spectrum; default_base=10700000; default_T=500000000; default_stride=10
         defaults=(100 140 160 200) ;;
     tau:thermodynamics)
-        program=tau_exp_main; default_base=20700000; default_T=10000000; default_stride=auto
+        program=tau_exp_main; default_base=20800000; default_T=1000000; default_stride=1
         defaults=(4 10 20 30 40 50) ;;
     tau:spectrum)
-        program=tau_exp_main_spectrum; default_base=30700000; default_T=10000000; default_stride=auto
+        program=tau_exp_main_spectrum; default_base=30800000; default_T=1000000; default_stride=1
         defaults=(60 80 100 200) ;;
     *) echo "Studio non valido" >&2; exit 1 ;;
 esac
@@ -39,10 +40,9 @@ else
     Nt_values=("${defaults[@]}")
 fi
 
-# Cinque realizzazioni per lo studio preliminare; produzione invariata.
-default_replicas=1
-if [[ $kind == tau ]]; then default_replicas=5; fi
-replicas=${REPLICAS:-$default_replicas}
+# Una realizzazione per Nt (anche per lo studio preliminare).
+# REPLICAS permette di eseguire piu realizzazioni indipendenti.
+replicas=${REPLICAS:-1}
 first_replica=${REPLICA_START:-1}
 for value in "$replicas" "$first_replica"; do
     [[ $value =~ ^[1-9][0-9]{0,5}$ ]] || { echo "REPLICAS/REPLICA_START non validi" >&2; exit 1; }
@@ -90,8 +90,8 @@ printf '# Nt T Nth save_every seed max_lag replica\n' > "$LOG_DIR/jobs.txt"
 for ((r=first_replica; r<first_replica+replicas; r++)); do
     for Nt in "${Nt_values[@]}"; do
         seed=$((seed_base + Nt + (r-1)*2147483648))
-        # Intervalli iniziali in funzione di eta=beta_hw/Nt.
-        # SAVE_EVERY esplicito permette di cambiare questa scelta.
+        # Default: 1 ciclo nello studio preliminare, 10 in produzione.
+        # SAVE_EVERY=auto ripristina gli intervalli precedenti.
         stride=$stride_setting
         if [[ $stride == auto ]]; then
             if [[ $kind == production ]]; then
