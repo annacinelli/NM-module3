@@ -30,7 +30,7 @@ case "$kind:$study" in
         defaults=(4 10 20 30 40 50) ;;
     tau:spectrum)
         program=tau_exp_main_spectrum; default_base=32000000; default_T=1000000; default_stride=1
-        defaults=(60 100 200) ;;
+        defaults=(60 80 100 200) ;;
     *) echo "Studio non valido" >&2; exit 1 ;;
 esac
 

@@ -30,5 +30,5 @@ test: $(TESTS)
 clean:
 	rm -rf $(BUILD) $(PROGRAMS)
 
--include $(OBJECTS:.o=.d)
+-include $(OBJECTS:.o=.d) $(BUILD)/run_common.d
 .SECONDARY: $(OBJECTS)

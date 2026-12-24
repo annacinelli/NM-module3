@@ -21,6 +21,20 @@ static double elapsed(struct timespec start, struct timespec end)
            1e-9 * (double)(end.tv_nsec - start.tv_nsec);
 }
 
+/* Tre separazioni euclidee rappresentative, senza duplicati. */
+static int pilot_lags(int Nt, int lags[3])
+{
+    int candidates[3] = {0, Nt/8, Nt >= 4 ? Nt/4 - 1 : 0};
+    int count = 0;
+    for (int i = 0; i < 3; ++i) {
+        int duplicate = 0;
+        for (int j = 0; j < count; ++j)
+            if (lags[j] == candidates[i]) duplicate = 1;
+        if (!duplicate) lags[count++] = candidates[i];
+    }
+    return count;
+}
+
 static int save_measurement(FILE *fp, RunMode mode, uint64_t step,
                             const TimeLattice *lat, const PathParameters *p,
                             int max_lag)
@@ -36,8 +50,19 @@ static int save_measurement(FILE *fp, RunMode mode, uint64_t step,
             y3 += a2*a;
         }
         double inv_Nt = 1.0 / lat->Nt;
-        return fprintf(fp, "%" PRIu64 "\t%.12f\t%.12f\t%.12f\n",
-                       step, y*inv_Nt, y2*inv_Nt, y3*inv_Nt) >= 0;
+        if (fprintf(fp, "%" PRIu64 "\t%.12f\t%.12f\t%.12f",
+                    step, y*inv_Nt, y2*inv_Nt, y3*inv_Nt) < 0)
+            return 0;
+        int lags[3];
+        int count = pilot_lags(lat->Nt, lags);
+        for (int j = 0; j < count; ++j) {
+            double corr[4];
+            if (!path_correlators(lat, lags[j], corr) ||
+                fprintf(fp, "\t%.12f\t%.12f\t%.12f\t%.12f",
+                        corr[0], corr[1], corr[2], corr[3]) < 0)
+                return 0;
+        }
+        return fputc('\n', fp) != EOF;
     }
     if (mode != SPECTRUM) {
         /* Salvo solo le osservabili primarie; le energie derivate
@@ -67,10 +92,19 @@ static int save_measurement(FILE *fp, RunMode mode, uint64_t step,
     return fputc('\n', fp) != EOF;
 }
 
-static int write_columns(FILE *fp, RunMode mode, int max_lag)
+static int write_columns(FILE *fp, RunMode mode, int max_lag, int Nt)
 {
-    if (mode == TAU_SPECTRUM)
-        return fprintf(fp, "# step\ty\ty2\ty3\n") >= 0;
+    if (mode == TAU_SPECTRUM) {
+        if (fprintf(fp, "# step\ty\ty2\ty3") < 0) return 0;
+        int lags[3];
+        int count = pilot_lags(Nt, lags);
+        for (int j = 0; j < count; ++j) {
+            int lag = lags[j];
+            if (fprintf(fp, "\tG_y_%d\tG_y2_%d\tG_y3_%d\tG_A_%d",
+                        lag, lag, lag, lag) < 0) return 0;
+        }
+        return fputc('\n', fp) != EOF;
+    }
     if (mode != SPECTRUM)
         return fprintf(fp, "# step\ty\ty2\tK_naive\n") >= 0;
 
@@ -119,11 +153,11 @@ int run_simulation(int argc, char **argv, RunMode mode)
         else if (n <= 4*beta_hw) stride = 3;
         else if (n <= 6*beta_hw) stride = 5;
     }
-    uint64_t seed = mode == TAU_SPECTRUM ? UINT64_C(31000000) + n :
+    uint64_t seed = mode == TAU_SPECTRUM ? UINT64_C(32000000) + n :
                     UINT64_C(700000) + UINT64_C(10000000)*(unsigned)mode + n;
     /* Bonati include i lag 0,...,floor(Nt/4)-1; per Nt<4 salvo il lag 0. */
     uint64_t max_lag = n >= 4 ? n/4 - 1 : 0;
-    /* I correlatori euclidei si salvano solo in produzione. */
+    /* In produzione tutti i lag; nel pilot solo tre lag rappresentativi. */
     const int correlators = mode == SPECTRUM;
     if ((argc >= 3 && !parse_uint64(argv[2], &T)) ||
         (argc >= 4 && strcmp(argv[3], "auto") && !parse_uint64(argv[3], &Nth)) ||
@@ -185,10 +219,10 @@ int run_simulation(int argc, char **argv, RunMode mode)
                     " max_lag=%d data_layout=%s\n",
                 Nt, beta_hw, p.eta, seed, T, Nth, stride,
                 cycle, MICRO_SWEEPS,
-                correlators ? (int)max_lag : 0,
-                mode == TAU_SPECTRUM ? "spectrum_moments_v1" :
+                spectrum ? (int)max_lag : 0,
+                mode == TAU_SPECTRUM ? "spectrum_pilot_correlators_v2" :
                 correlators ? "wide_correlators_v1" : "thermo_primary_v1") < 0 ||
-        !write_columns(fp, mode, (int)max_lag)) {
+        !write_columns(fp, mode, (int)max_lag, Nt)) {
         perror("header");
         goto cleanup;
     }
